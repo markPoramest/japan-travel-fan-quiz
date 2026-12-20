@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { toPng } from 'html-to-image';
-import { BookOpen, Check, Compass, Download, Home, RotateCcw, Sparkles } from 'lucide-react';
+import { BookOpen, Check, Compass, Download, Home, RotateCcw, Sparkles, X } from 'lucide-react';
 import tier1Cover from '../assets/tier-1-cover.jpg';
 import tier2Cover from '../assets/tier-2-cover.jpg';
 import tier3Cover from '../assets/tier-3-cover.jpg';
@@ -24,10 +24,31 @@ const TIER_COVERS: Record<TravelerTier['level'], string> = {
   5: tier5Cover,
 };
 
+function isMobileOrTablet(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return (
+    /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && /Macintosh/i.test(navigator.userAgent))
+  );
+}
+
+function dataUrlToFile(dataUrl: string, filename: string): File {
+  const [header, base64] = dataUrl.split(',');
+  const mimeMatch = header.match(/:(.*?);/);
+  const mime = mimeMatch ? mimeMatch[1] : 'image/png';
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new File([bytes], filename, { type: mime });
+}
+
 export function ResultScreen({ result, onRestart, onGoHome }: ResultScreenProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportDone, setExportDone] = useState(false);
+  const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
 
   useEffect(() => {
     const colors = ['#D9381E', '#C5A059', '#1E3A5F', '#F2EBE0'];
@@ -58,8 +79,17 @@ export function ResultScreen({ result, onRestart, onGoHome }: ResultScreenProps)
     return () => window.clearTimeout(timer);
   }, []);
 
+  const triggerFileDownload = (dataUrl: string, filename: string) => {
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = dataUrl;
+    link.click();
+  };
+
   const handleSaveImage = async () => {
     if (!cardRef.current || isExporting) return;
+
+    const filename = `mark-no-nihon-tabi-story-${result.tier.id}.png`;
 
     try {
       setIsExporting(true);
@@ -79,15 +109,43 @@ export function ResultScreen({ result, onRestart, onGoHome }: ResultScreenProps)
         backgroundColor: '#FAF6F0',
       });
 
-      const link = document.createElement('a');
-      link.download = `mark-no-nihon-tabi-story-${result.tier.id}.png`;
-      link.href = dataUrl;
-      link.click();
+      if (isMobileOrTablet()) {
+        const file = dataUrlToFile(dataUrl, filename);
+        const nav = navigator as Navigator & {
+          canShare?: (data: ShareData) => boolean;
+        };
 
+        if (typeof nav.share === 'function' && nav.canShare?.({ files: [file] })) {
+          try {
+            await nav.share({
+              files: [file],
+              title: `แฟนพันธุ์แท้ คนเที่ยวญี่ปุ่น — ${result.tier.title}`,
+            });
+            setExportDone(true);
+            window.setTimeout(() => setExportDone(false), 3000);
+            return;
+          } catch (shareError) {
+            // User dismissed the native share sheet — do not force download
+            if (shareError instanceof Error && shareError.name === 'AbortError') {
+              return;
+            }
+            // Fallback for in-app browsers where share fails: show long-press save modal
+            setPreviewDataUrl(dataUrl);
+            return;
+          }
+        }
+
+        // Fallback for Facebook / LINE in-app browsers on iPhone: long-press image to Save to Photos
+        setPreviewDataUrl(dataUrl);
+        return;
+      }
+
+      // Desktop browsers: direct PNG download
+      triggerFileDownload(dataUrl, filename);
       setExportDone(true);
       window.setTimeout(() => setExportDone(false), 3000);
     } catch (error) {
-      console.error('Failed to export IG Story result card:', error);
+      console.error('Failed to export result card:', error);
     } finally {
       setIsExporting(false);
     }
@@ -323,6 +381,51 @@ export function ResultScreen({ result, onRestart, onGoHome }: ResultScreenProps)
           </div>
         </div>
       </div>
+
+      {/* Mobile / In-App Browser Save-to-Photos Fallback Modal */}
+      {previewDataUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#142842]/80 backdrop-blur-sm p-4 animate-pop-in"
+          onClick={() => setPreviewDataUrl(null)}
+        >
+          <div
+            className="relative w-full max-w-sm rounded-3xl bg-[#FFFDF9] p-4 shadow-2xl border border-[#1E3A5F]/15"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <span className="text-xs font-extrabold text-[#1E3A5F]">
+                กดค้างที่รูปแล้วเลือก &ldquo;บันทึกลงรูปภาพ&rdquo;
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewDataUrl(null)}
+                aria-label="ปิดหน้าต่าง"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FAF6F0] text-[#5C5852] hover:text-[#1C1B19] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-[#1E3A5F]/12 bg-[#FAF6F0]">
+              <img
+                src={previewDataUrl}
+                alt={`ผลลัพธ์ ${tier.title}`}
+                className="w-full max-h-[68dvh] object-contain mx-auto"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setPreviewDataUrl(null)}
+              className="mt-3 w-full rounded-xl bg-[#1E3A5F] py-2.5 text-xs font-bold text-white cursor-pointer"
+            >
+              เสร็จสิ้น
+            </button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
