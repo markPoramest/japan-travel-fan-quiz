@@ -49,6 +49,35 @@ export function ResultScreen({ result, onRestart, onGoHome }: ResultScreenProps)
   const [isExporting, setIsExporting] = useState(false);
   const [exportDone, setExportDone] = useState(false);
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
+  const [inlineCoverSrc, setInlineCoverSrc] = useState<string | null>(null);
+
+  const { tier } = result;
+  const coverImage = TIER_COVERS[tier.level];
+
+  // Pre-inline cover image as base64 data URL so iOS Safari html-to-image never drops the mascot
+  useEffect(() => {
+    let cancelled = false;
+    fetch(coverImage)
+      .then((res) => res.blob())
+      .then(
+        (blob) =>
+          new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(String(reader.result));
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          })
+      )
+      .then((dataUrl) => {
+        if (!cancelled) setInlineCoverSrc(dataUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setInlineCoverSrc(coverImage);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [coverImage]);
 
   useEffect(() => {
     const colors = ['#D9381E', '#C5A059', '#1E3A5F', '#F2EBE0'];
@@ -95,19 +124,37 @@ export function ResultScreen({ result, onRestart, onGoHome }: ResultScreenProps)
       setIsExporting(true);
       setExportDone(false);
 
+      // Ensure fonts & images inside the card are fully decoded before capture
       if (document.fonts && document.fonts.ready) {
         await document.fonts.ready;
       }
+      const imgs = Array.from(cardRef.current.querySelectorAll('img'));
+      await Promise.all(
+        imgs.map((img) =>
+          img.complete
+            ? img.decode?.().catch(() => undefined)
+            : new Promise((resolve) => {
+                img.onload = resolve;
+                img.onerror = resolve;
+              })
+        )
+      );
 
       // Scale dynamically so exported PNG is always crisp 1080 x 1920 px (IG Story 9:16)
       const currentWidth = cardRef.current.offsetWidth || 390;
       const targetPixelRatio = Math.max(2, 1080 / currentWidth);
-
-      const dataUrl = await toPng(cardRef.current, {
-        cacheBust: true,
+      const exportOptions = {
         pixelRatio: targetPixelRatio,
         backgroundColor: '#FAF6F0',
-      });
+        skipAutoScale: true,
+      };
+
+      // iOS Safari WebKit warm-up pass: ensures embedded fonts & base64 images paint on the final capture
+      if (isMobileOrTablet()) {
+        await toPng(cardRef.current, exportOptions).catch(() => undefined);
+      }
+
+      const dataUrl = await toPng(cardRef.current, exportOptions);
 
       if (isMobileOrTablet()) {
         const file = dataUrlToFile(dataUrl, filename);
@@ -151,9 +198,6 @@ export function ResultScreen({ result, onRestart, onGoHome }: ResultScreenProps)
     }
   };
 
-  const { tier } = result;
-  const coverImage = TIER_COVERS[tier.level];
-
   return (
     <main className="min-h-[100dvh] flex flex-col items-center justify-center px-3 py-5 sm:py-8">
       <div className="w-full max-w-[390px] sm:max-w-[420px] animate-fade-slide-up">
@@ -165,8 +209,10 @@ export function ResultScreen({ result, onRestart, onGoHome }: ResultScreenProps)
           {/* 1. SPLIT HERO COVER: Celebratory Mascot (Left) + Tier Title & Score (Right) */}
           <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden bg-[#FAF6F0]">
             <img
-              src={coverImage}
+              src={inlineCoverSrc ?? coverImage}
               alt={`${tier.title} — Mark no Nihon Tabi`}
+              loading="eager"
+              decoding="sync"
               className="h-full w-full object-cover object-left select-none"
             />
 
@@ -207,7 +253,7 @@ export function ResultScreen({ result, onRestart, onGoHome }: ResultScreenProps)
               </div>
 
               {/* Celebratory Tier Title */}
-              <h1 className="text-[1.28rem] sm:text-[1.45rem] font-extrabold text-[#D9381E] leading-[1.15] tracking-tight">
+              <h1 className="text-[1.22rem] sm:text-[1.45rem] font-extrabold text-[#D9381E] leading-[1.18] tracking-tight">
                 {tier.title}!
               </h1>
 
@@ -217,7 +263,7 @@ export function ResultScreen({ result, onRestart, onGoHome }: ResultScreenProps)
               </p>
 
               {/* Total Score Pill */}
-              <div className="mt-2.5 inline-flex items-baseline gap-1.5 self-start rounded-xl bg-[#1E3A5F] px-3 py-1 text-white shadow-sm">
+              <div className="mt-2.5 inline-flex items-baseline gap-1.5 self-start rounded-xl bg-[#1E3A5F] px-3 py-1 text-white shadow-sm whitespace-nowrap">
                 <span className="text-[9.5px] font-medium text-[#FAF6F0]/80">คะแนนรวม</span>
                 <span className="text-lg sm:text-xl font-extrabold leading-none">
                   {result.totalScore}
@@ -330,7 +376,7 @@ export function ResultScreen({ result, onRestart, onGoHome }: ResultScreenProps)
             </div>
 
             {/* Editorial Signature Footer */}
-            <div className="relative z-10 mt-1.5 pt-2 border-t border-[#1E3A5F]/12 flex items-center justify-between text-[10px] shrink-0">
+            <div className="relative z-10 mt-1.5 pt-2 border-t border-[#1E3A5F]/12 flex items-center justify-between gap-2 text-[10px] shrink-0 whitespace-nowrap">
               <span className="font-extrabold text-[#1E3A5F]">
                 แฟนพันธุ์แท้ คนเที่ยวญี่ปุ่น
               </span>
