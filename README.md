@@ -7,11 +7,14 @@
 
 An interactive, Thai-language Japan travel quiz web application crafted in a **Modern Japanese Editorial** style. Test both your real-world travel experience and Japan trivia across **30 randomized questions** drawn from a **60-question preset bank**, unlock one of **5 collectible traveler tiers** with custom mascot illustrations, and export a crisp **9:16 (`1080 × 1920`)** result poster ready for Instagram Stories.
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-fanquiz.marknonihontabi.com-D9381E?style=for-the-badge&logo=vercel)](https://fanquiz.marknonihontabi.com)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev/)
 [![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Facebook](https://img.shields.io/badge/Facebook-Mark_no_Nihon_Tabi-1877F2?style=for-the-badge&logo=facebook&logoColor=white)](https://www.facebook.com/marknonihontabi)
+
+🌐 **Production Website**: **[https://fanquiz.marknonihontabi.com](https://fanquiz.marknonihontabi.com)**
 
 </div>
 
